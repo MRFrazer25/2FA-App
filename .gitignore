@@ -64,3 +64,8 @@ $RECYCLE.BIN/
 *.pem
 *.key
 keys/
+
+# Claude Code (personal files)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
