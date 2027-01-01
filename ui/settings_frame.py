@@ -9,8 +9,10 @@ from core.secure_storage import (
     get_auto_lock_setting,
     DEFAULT_AUTO_LOCK_SECONDS,
     get_all_token_data,
+    count_unreadable_tokens,
 )
 import json
+import os
 import traceback
 
 class SettingsFrame(ctk.CTkFrame):
@@ -101,9 +103,23 @@ class SettingsFrame(ctk.CTkFrame):
 
         try:
             all_tokens = get_all_token_data()
+            unreadable_count = count_unreadable_tokens(all_tokens)
+            if unreadable_count and not all_tokens:
+                messagebox.showerror("Backup Error", f"None of your {unreadable_count} token(s) could be read, so no backup was made.", parent=self.master_app)
+                return
             if not all_tokens:
                 messagebox.showinfo("Backup Tokens", "No tokens found to backup.", parent=self.master_app)
                 return
+
+            if unreadable_count:
+                question = (f"{unreadable_count} of your {len(all_tokens) + unreadable_count} tokens could not be read "
+                            "and would be missing from this backup.\n\n")
+                if os.path.exists(backup_file_path):
+                    question += ("It would also replace the existing file, which may be a more complete backup. "
+                                 "To keep that file, choose No and pick another name.\n\n")
+                if not messagebox.askyesno("Incomplete Backup", question + "Save an incomplete backup anyway?",
+                                           icon="warning", default="no", parent=self.master_app):
+                    return
 
             # Get password for encryption
             password_dialog = PasswordDialog(self.master_app, title="Set Backup Encryption Password")
@@ -114,9 +130,12 @@ class SettingsFrame(ctk.CTkFrame):
                 return
 
             backup_content = backup.encrypt_backup(all_tokens, backup_password)
-            with open(backup_file_path, 'w', encoding='utf-8') as f:
-                json.dump(backup_content, f, indent=4)
+            backup.save_backup_file(backup_file_path, backup_content)
 
+            if unreadable_count:
+                messagebox.showwarning("Incomplete Backup Saved", f"{len(all_tokens)} token(s) backed up to:\n{backup_file_path}\n\n"
+                                       f"{unreadable_count} token(s) could not be read and are not in this backup.", parent=self.master_app)
+                return
             messagebox.showinfo("Backup Successful", f"All tokens securely backed up to:\n{backup_file_path}", parent=self.master_app)
 
         except Exception as e:

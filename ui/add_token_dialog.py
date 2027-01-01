@@ -2,7 +2,8 @@ import customtkinter as ctk
 from ui.window_utils import center_window
 from PIL import Image, ImageGrab
 from core import otp
-from core.secure_storage import normalize_secret_key
+from core.secure_storage import is_same_secret, normalize_secret_key
+from ui.token_card import copy_selection
 
 SCREEN_CAPTURE_DELAY_MS = 300 # Time for the app's windows to disappear before the screen is captured
 
@@ -26,6 +27,9 @@ class AddTokenDialog(ctk.CTkToplevel):
         self.resizable(False, False)
 
         self._user_input = None # To store the result
+        self._saved_secret = existing_data.get("secret_key") if existing_data else None
+        # The secret the form was last filled in with; the other fields belong to its account
+        self._filled_secret = self._saved_secret
 
         # Configure the grid
         self.grid_columnconfigure(0, weight=1)
@@ -65,6 +69,10 @@ class AddTokenDialog(ctk.CTkToplevel):
         self.recovery_codes_label.grid(row=5, column=0, padx=20, pady=(10, 0), sticky="w")
         self.recovery_codes_entry = ctk.CTkTextbox(self, width=300, height=80, font=ctk.CTkFont(size=14), wrap="word")
         self.recovery_codes_entry.grid(row=5, column=1, padx=(5,20), pady=5, sticky="ew")
+
+        for field in (self.secret_entry, self.recovery_codes_entry):
+            field.bind("<<Copy>>", lambda event: copy_selection(event.widget, False, self._warn_not_cleared))
+            field.bind("<<Cut>>", lambda event: copy_selection(event.widget, True, self._warn_not_cleared))
 
         # Code options. Most services use the defaults; QR codes and otpauth:// links fill these in.
         self.options_label = ctk.CTkLabel(self, text="Code Options:")
@@ -128,8 +136,11 @@ class AddTokenDialog(ctk.CTkToplevel):
             self.error_label_text.set(str(e))
             return False
 
+        # The issuer or recovery codes of a different account must not be saved with this secret by accident
+        replaces_another = self._filled_secret is not None and self._filled_secret != token["secret_key"]
+        self._filled_secret = token["secret_key"]
         for entry, value in ((self.issuer_entry, token["issuer_name"]), (self.account_entry, token["account_name"])):
-            if value:
+            if value or replaces_another:
                 entry.delete(0, ctk.END)
                 entry.insert(0, value)
         self.secret_entry.delete(0, ctk.END)
@@ -142,10 +153,18 @@ class AddTokenDialog(ctk.CTkToplevel):
         else:
             self.error_label_text.set("")
             self.ok_button.focus()
+        if replaces_another and self.recovery_codes_entry.get("1.0", "end-1c").strip():
+            self._add_message("The recovery codes below were there before. Remove them if they belong to another account.")
         return True
 
+    def _add_message(self, message: str):
+        self.error_label_text.set(f"{self.error_label_text.get()} {message}".strip())
+
+    def _warn_not_cleared(self):
+        self.error_label_text.set("The app can't clear the clipboard this time. Copy something else once you've used what you copied.")
+
     def _check_for_otpauth_link(self, event=None):
-        if self.secret_entry.get().strip().lower().startswith("otpauth"):
+        if otp.is_otpauth_link(self.secret_entry.get()):
             self._fill_from_otpauth(self.secret_entry.get())
 
     def _fill_from_image(self, image: Image.Image):
@@ -155,11 +174,13 @@ class AddTokenDialog(ctk.CTkToplevel):
         except ImportError:
             self.error_label_text.set("QR scanning needs OpenCV. Run: pip install -r requirements.txt")
             return
-        links = [code for code in codes if code.strip().lower().startswith("otpauth")]
+        links = [code for code in codes if otp.is_otpauth_link(code)]
         if not links:
             self.error_label_text.set("No 2FA QR code found. Make sure the whole QR code is visible.")
             return
-        self._fill_from_otpauth(links[0])
+        if self._fill_from_otpauth(links[0]) and len(set(links)) > 1:
+            self._add_message(f"Found {len(set(links))} 2FA QR codes and used the first one. "
+                              "Check that it's the right account, or scan again with only one visible.")
 
     def _scan_screen(self):
         # Hide the app so it doesn't cover the QR code, then capture all screens
@@ -179,7 +200,10 @@ class AddTokenDialog(ctk.CTkToplevel):
             self.lift()
             self.grab_set()
         if screenshot is not None:
-            self._fill_from_image(screenshot)
+            try:
+                self._fill_from_image(screenshot)
+            except Exception as e: # Decoding can fail in OpenCV
+                self.error_label_text.set(f"Could not read the QR code: {e}")
 
     def _open_image(self):
         path = ctk.filedialog.askopenfilename(
@@ -203,7 +227,7 @@ class AddTokenDialog(ctk.CTkToplevel):
         secret = self.secret_entry.get().strip()
         recovery_codes = self.recovery_codes_entry.get("1.0", "end-1c").strip()
 
-        if secret.lower().startswith("otpauth"):
+        if otp.is_otpauth_link(secret):
             # A link pasted without a key release or focus change (e.g. right before clicking OK)
             self._fill_from_otpauth(secret)
             return
@@ -222,7 +246,8 @@ class AddTokenDialog(ctk.CTkToplevel):
             return
 
         try:
-            secret = normalize_secret_key(secret)
+            # A short secret from an earlier version can be kept, but not entered
+            secret = normalize_secret_key(secret, allow_short=self._saved_secret is not None and is_same_secret(secret, self._saved_secret))
         except ValueError as e:
             self.error_label_text.set(str(e))
             self.secret_entry.focus()

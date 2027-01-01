@@ -26,7 +26,9 @@ pip-delete-this-directory.txt
 .coverage
 .coverage.*
 .cache
+*.log
 .pytest_cache/
+.ruff_cache/
 
 # Environments
 .env
@@ -43,6 +45,7 @@ dmypy.json
 
 # VSCode
 .vscode/
+.idea/
 
 # Mac OS
 .DS_Store

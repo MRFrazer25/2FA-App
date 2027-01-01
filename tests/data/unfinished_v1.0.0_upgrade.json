@@ -1,0 +1,132 @@
+[
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address00@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address00@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-00\"}"
+],
+[
+"2FA App",
+"__accounts_list__",
+"{\"__chunks__\": 2}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address01@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address01@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-01\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address02@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address02@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-02\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address03@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address03@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-03\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address04@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address04@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-04\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address05@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address05@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_code"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address06@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address06@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-06\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address08@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address08@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-08\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address09@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address09@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-09\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address10@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address10@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-10\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address11@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address11@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-11\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address12@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address12@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-12\"}"
+],
+[
+"2FA App",
+"example_service_a.user.with.a.fairly.long.address13@mail.example.com",
+"{\"account_name\": \"a.user.with.a.fairly.long.address13@mail.example.com\", \"issuer_name\": \"Example Service\", \"secret_key\": \"JBSWY3DPEHPK3PXP\", \"type\": \"TOTP\", \"recovery_codes\": \"plain-code-13\"}"
+],
+[
+"Python2FAApp_Lock",
+"vault_key",
+"{\"version\": 1, \"kind\": \"password\", \"kdf\": \"scrypt\", \"n\": 1024, \"r\": 8, \"p\": 1, \"salt\": \"6gHetzagzbKk0ytz8X3lVg==\", \"current\": \"c59cb55dfef84a7c885ca98eda19f268\", \"migrated\": false, \"keys\": {\"c59cb55dfef84a7c885ca98eda19f268\": {\"nonce\": \"HnfbqEiC4FbthwmO\", \"wrapped\": \"11dPKauf/rPaNX948qDB+bHTnEAg4ecxVMmSMqWveq4PhUMzw/RpUhwDs7Zy7GmN\"}}}"
+],
+[
+"2FA App",
+"064f6726250f4b9e9bbf0f6b48ca8c37",
+"{\"v\": 2, \"kid\": \"c59cb55dfef84a7c885ca98eda19f268\", \"nonce\": \"L78NSdHDbsljVDFr\", \"ct\": \"+0dDayCWSwYySCu+nQTW5GRa+aVTVjlLL9K1nIc22TXy6ocFNGKLkbtkDDrGJcEIOpFxzJDUQOO9wJCacZ7N5W0il2NH50vT7ym1M05fUACC7ghGP3Swb9ytoJ1oO/DbiJ2z70C8i3TRO9alzUsCRZYCMpdxMvfIASoj/MxHZhdg2BmalkwqEjapopjmEy47R8Bj+teijP7Qeq/hi8oJUDA/ULDKKiQ0bRSKq38Phc5hXiMBe9LQWt1Zop7uj7k7gLLtQvzDjkZR42gBYnYd\"}"
+],
+[
+"2FA App",
+"6986696225754c3c8fae214ab0bbb95f",
+"{\"v\": 2, \"kid\": \"c59cb55dfef84a7c885ca98eda19f268\", \"nonce\": \"QTsEGfaNtXaQDhiB\", \"ct\": \"ZsFqYeJyF3zKEi5MZmEPCgNh24ueNFV+OGbwfaedEVsmwxqCmD8nKWmKS7pctlP/2U718uqbK8qHGIZbxOT0bl3TNh85qtETPU/A6JWBqzKe4zQV+fJBtu1CIvdtN2fPz3rsiNjX6EjXQPot/kXXUrYrAB0ca7kBuYGlF+KlDNRVeSFu3VquBiAcfbSpGlYgJW31K2aoea+ecfhmG5SvpoP4QfjrLzCIXZxl/38It3HRCnD0SeIRuMLc0J+52S4EAp1lYht+hwlJfEGkmRG8\"}"
+],
+[
+"2FA App",
+"05058be17c294be8a9ae120385e28635",
+"{\"v\": 2, \"kid\": \"c59cb55dfef84a7c885ca98eda19f268\", \"nonce\": \"DELgdkC/qVlgxUq8\", \"ct\": \"fJvlMEs/qtGaiCWADlul+hmoKo4HLcJ6sAJC9Fq++QjdyvlHItKBc/vxMfeaKE8jyF4JFgMNDaSLhleMqjnHxDk0Noj+6E1pz0LLbNOaXbqZQuFXINz5vqYA9FzbYiXxRvYwUnL/dV5xYsPtQhhEDmV985jEH5IYaphKy7UMqTcs39EQjx+AcGTpJOGF6umH1atbGbcMxfAM60/av5AzqFqwhFwNDZSw7CbxJnKHtcZbNKsrzKd/2RT9IB2YPkf6Gc0XBq/T3/rBGSVXpMxO\"}"
+],
+[
+"2FA App",
+"e4e4cbca0c654c02ba190a73acd2cb7e",
+"{\"v\": 2, \"kid\": \"c59cb55dfef84a7c885ca98eda19f268\", \"nonce\": \"YUYLxLICj0I9Xy5m\", \"ct\": \"Bo9wgW2DGy2N/IqCWE5RlWS0CyRjHtHA3I7PYw0sitH9gUm03VkDgjpv0tkSeRQxWrp6/z5yWBAOUE8Efh7NVtDomYIWq69TIJr2sZKa0tg39NFOL8MZ5W4lcXA0jEDYNp++6Ci/kjfWOQxfTeacXF4x6ltaLyQP+j8RMqy9mVVIo/jyRs6dENtNCQ7U8VtmJMGy5ww51f5tHuUS4BEuyyBUKBUR34Z8EFNm53CTKzMzcps+eFinz6BgLdMdGbgSdStW0u7j8g==\"}"
+],
+[
+"2FA App",
+"9767167afb1246a7bb7399cdb21a9c73",
+"{\"v\": 2, \"kid\": \"c59cb55dfef84a7c885ca98eda19f268\", \"nonce\": \"p2yXyGauc+uuPHnF\", \"ct\": \"x3QQwFGGQMPEvYbiTeYbevITdfE+VtSbrsIqxvd2IUEW9iaqpfaZUKL85+kOtETKmossGosOp1z28KVBaWfDSt9VOHZxCIJyKqniHuhgcLhUM026O9MEb4ymErcrzDWZIR5hH0qylMrbEAg6lAEh2neGbJznl2Lgne0ISdxMygLR749+vKeG1YUoaeVQSlXdwzMTK+dRdc0/3sOaOb5PVnwQtJHC90sK6I3RqYK/HRHd1RfAb149raSiCswPQRfDl2I7un9aelzHgc27z8DM\"}"
+],
+[
+"2FA App",
+"d0dd4fea41184d3d8ef23f788de85057#1",
+"{\"v\": 2, \"kid\": \"c59cb55dfef84a7c885ca98eda19f268\", \"nonce\": \"ctD3ckLDhNHGIPa5\", \"ct\": \"W4wKozn5biDARQ/GJ8FhvQpEMVS5LpRk5tFZKfXeORCvUTzm8VIiVWJaBuCJ1qQtT2SVl0L65Vpgl/H24l44AnTyubpwq2CWU3RmoydAwJaJ2EP3rLyQSF+fpoGe+3ywsag+mkZTvoSY5nRvlCi31RkiVFL8+kbt5neuJecotGmqxbdUof0HayHfvbx9uVLVFT5CVwVKzeSeCBvD+oQg9KhYpHt5ztOHlbIrpeGphij9SnW/SEqKNan7JJY0O5dc5dX8cMmY8gBxT4HErs86VhDyxDRRIEMzHZAKgLmbDE8TRjIec9PL7ez0sLDqDcILAi0S/PuneOFhHYa7DCDvrcobVwVTDEi16PTd0YCnTCpFaKYaEb77tP5gWDrqWEt/gSmKZZjqzogOcdpsk9F489twYQvdEjgwWKF1KBhCK43BS3LxS3sFf9JMx4XE/dxy9O9LILKBrliK8G2XUGg0fZVn26LByeAWzuZgNGF4GwWPg0G2y1p94DP7gSAwVAsc2tu4osiKSV3YegCi4B+2x4J9UO4/sc7VCVK6VLQnjl0/g3nSHZK9HMyy4+gTIYfacdbFxFwGQmiiNl6jcAIvsvnE1Fb1kXPtyo93kSaLbjSZlEpCjlgZpLxM9VVQU6e7QIZp33OyDLWJlF+wqtNTv/u71HCuWgy2Wt8ZwbQ0WFWkm3KaCb7b+GdUVsDRsYgAiEbcB1w2jc2xd3fDdGADl2fG7AZmISu/vQe98/urS2youhCWdn9ihdgEV9VgsfCFmorOCRlzrd1c6CXyxB85qs/qwZxcQuBIGSOzkKU7fpuUeim+I2h78C4YauB2H4VN61VsdF60msZDeJ39Ga3PUL09YCee5PrdQXqb9d4uGURoXOD4BSZT6fT0TP274HMoAYNdXI0FGuWjNmwK"
+],
+[
+"2FA App",
+"d0dd4fea41184d3d8ef23f788de85057#2",
+"sGyHv1KItseYqA6CcoLg8D6jcFVMEnPvyYsGs/PxuZfWGzCnqGnYAuBBcGsz2EUbM3uNo2EVw48zlTab5h6o/vqscSUVRpr9F4/4FeakstIZbMY8bfryl0qp3NklEBRqpt8Ri+KAQ5Jyp26zaX9iUQC2RQUxz85Wb4PJC8xJMJGg+XeNHgmOwt/TJLDnVtpjzr9zQYxOfwhmHy+MXQLYLIp1lvuSa8LyLRdYSFSlz0PJ06DJgoLVFP9Oo4bEINi7I8jmOM6XsAtDtlXnZEsVWQxPorE/sMY/tdxKET/35Sqg09ARLpatyazutj22MBEPndSKVqkk/+s1ESW6bTFUxvFAO3g+lMrUSJMeKeeZd2lM0hc1t77yK/w1Wm7CyV4E0s2z5kKEU4zURGM9hadBtUsczNwhE3r8r5RY7l+q0tHRKyGh/1PkTnfRqKvr21NpeKhxvPY9YnrjzN9Sw/CyIXuILGjcOtPRbGKNXVWO3xzA2ZupUUZscOsM5vd33roC1BxsG3mKHRwwlYb8BZq6gSX6eQkVltuQ67M3V2qENh/PxG0kWkyoB2dzqQBm7Ux9OHadZkfQ4pzQSa1KJZfGRQbRWJoWG6BuuQrKh9ZB/0ob7DgFBq2Naxg+q8MJnWv9bKHhax6rGkqKaURb4G5nTavI6W9ot0KA5MezHplX3bf6xIVhBl2yWLee8fedxAkbHAqE+zm8RryGPYFfd7wUsbgZ4UY5rnHt9+gn37k6qqkLRmB2rCVeHOakWyEJXvfpjLmTk8+rdGgvg+PArhZW+Z3iZpfHiJEcTQz6QGhqH6/EIEKk4z9YEo7itnsb34k9tFawpPB4FMuNA/PNKrStZUgLg6EHw7QJlY7ugvN4dYb1AcT1yOkGLf///rWhVfm2h12wnza8MIoMLvTacQediRY7pAr2koEc2t79gjyJeQvzN2gpfLAzdOOngPKWgTmVtYLKnlLOu8GW8M6ed24KYtopUw+7fHNnNyGUFca4"
+],
+[
+"2FA App",
+"d0dd4fea41184d3d8ef23f788de85057#3",
+"2UmnIMuJYD5q1qcA4fZzaUPfffMv7PMdRvTwVAhxDSr7+gXi0WdnOlZuZqtzO7AX/HlY77IORFKbsIAFlV8YpQVH2m4q8nP7Pt/xZh09QTzP/iApjR5295yxNFTQg65qRWht+CwYlAZa3z5VRlYiCjiTzWs5eCIwpNizHnLqMTS+LXlEq7K/Nu7DTOUEM96rbj1Ej3XjVMuPhF9bTi+c7ulvY1F9ffrC7T6eutZqLjCjImetBru3Q7gE2J8441YWFEuYlB8wcs2pI7qE5vXBUkv09PD/RnYtVW2+nubxL2WLIW+iVTTT889TMyFdRWKHUREyNK2O\"}"
+],
+[
+"2FA App",
+"d0dd4fea41184d3d8ef23f788de85057",
+"{\"__chunks__\": 3}"
+],
+[
+"2FA App",
+"__accounts_list__#1",
+"[\"example_service_a.user.with.a.fairly.long.address00@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address01@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address02@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address03@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address04@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address05@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address06@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address07@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address08@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address09@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address10@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address11@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address12@mail.example.com\", \"example_service_a.user.with.a.fairly.long.address13@mail.examp"
+],
+[
+"2FA App",
+"__accounts_list__#2",
+"le.com\", \"d0dd4fea41184d3d8ef23f788de85057\"]"
+]
+]

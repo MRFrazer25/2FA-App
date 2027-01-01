@@ -23,3 +23,10 @@ def test_finds_small_qr_code_on_a_screenshot(screen_size):
 
 def test_no_qr_code():
     assert decode_qr_codes(Image.new("RGB", (800, 600), "white")) == []
+
+@pytest.mark.parametrize("hidden_color", [0, 255])
+def test_qr_code_with_a_transparent_background(hidden_color):
+    code = qr_image(URI)
+    image = Image.new("RGBA", code.size, (hidden_color, hidden_color, hidden_color, 0))
+    image.paste((0, 0, 0, 255), mask=code.point(lambda value: 255 - value))
+    assert decode_qr_codes(image) == [URI]
