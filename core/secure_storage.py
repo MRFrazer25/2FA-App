@@ -202,12 +202,14 @@ def _delete_entry(key: str):
         if keyring.get_password(SERVICE_NAME, key) is not None:
             raise # Not just already gone; macOS raises this for any failure
 
-def _delete_value(key: str):
-    """Deletes a value and any chunks it was split into."""
+def _delete_value(key: str, keep=()):
+    """Deletes a value and any chunks it was split into. keep lists entries that are values of their own:
+    a token from the first version can be named like a chunk of another (issuer_alice and issuer_alice#1)."""
     stored_count, stored_alternate = _stored_chunks(key)
     for alternate in (False, True):
         count = stored_count if alternate == stored_alternate else 0
-        while keyring.get_password(SERVICE_NAME, _chunk_key(key, count + 1, alternate)) is not None:
+        while _chunk_key(key, count + 1, alternate) not in keep and \
+              keyring.get_password(SERVICE_NAME, _chunk_key(key, count + 1, alternate)) is not None:
             count += 1 # Left by an interrupted write
         # From last to first, so if this is interrupted the next try still finds the rest
         for index in range(count, 0, -1):
@@ -480,7 +482,7 @@ def _delete_replaced_entries(accounts: list[str]):
         return # Without the list there's no telling which entries are in use
     for identifier in _read_replaced_entries():
         if identifier not in accounts:
-            _delete_value(identifier)
+            _delete_value(identifier, keep=accounts)
     _delete_value(REPLACED_ENTRIES_KEY)
 
 def delete_token_secret(identifier: str):

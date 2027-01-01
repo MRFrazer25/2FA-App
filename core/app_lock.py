@@ -8,7 +8,7 @@ Changing the PIN or password also replaces the data key, so an old copy of the
 keyring plus the old PIN or password can't decrypt tokens saved afterwards. While
 tokens are being moved to the new key, the vault holds both keys (wrapped with the
 new PIN or password); the next unlock finishes the move if it was interrupted. If a token
-can't be read, the key it needs is kept in the vault until it can be moved too.
+can't be read, the key it needs is kept in the vault until it can be moved too (up to four such keys).
 
 Tokens saved before encryption was added are encrypted when the vault is created (or on
 the next unlock if that was interrupted). The vault then records that this is done, as part

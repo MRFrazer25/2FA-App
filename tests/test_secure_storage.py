@@ -129,6 +129,20 @@ def test_migration_encrypts_plaintext_tokens(unlocked, fake_keyring):
     assert "old-code" not in stored and "legacy_legacy@example.com" not in fake_keyring.entries(ss.SERVICE_NAME)
     assert ss.reencrypt_outdated_tokens() == 0
 
+def test_migration_keeps_an_unreadable_token_named_like_part_of_another(unlocked, fake_keyring):
+    ss.set_data_keys(unlocked._replace(migrated=False))
+    write_legacy_token(fake_keyring, "bank_alice")
+    fake_keyring.store[(ss.SERVICE_NAME, "bank_alice#1")] = "{damaged"
+    fake_keyring.store[(ss.SERVICE_NAME, "bank_alice#2")] = "left by an interrupted write"
+    fake_keyring.store[(ss.SERVICE_NAME, ss.ACCOUNTS_LIST_KEY)] = json.dumps(["bank_alice", "bank_alice#1"])
+
+    assert ss.reencrypt_outdated_tokens() == 1
+
+    assert "bank_alice#1" in ss.get_all_token_identifiers()
+    entries = fake_keyring.entries(ss.SERVICE_NAME)
+    assert entries["bank_alice#1"] == "{damaged"
+    assert "bank_alice" not in entries
+
 def test_interrupted_migration_loses_nothing(unlocked, fake_keyring, monkeypatch):
     ss.set_data_keys(unlocked._replace(migrated=False))
     write_legacy_token(fake_keyring, "legacy_one")
