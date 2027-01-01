@@ -7,12 +7,14 @@ so the secrets can only be read after the correct PIN or password is entered.
 Changing the PIN or password also replaces the data key, so an old copy of the
 keyring plus the old PIN or password can't decrypt tokens saved afterwards. While
 tokens are being moved to the new key, the vault holds both keys (wrapped with the
-new PIN or password); the next unlock finishes the move if it was interrupted.
+new PIN or password); the next unlock finishes the move if it was interrupted. If a token
+can't be read, the key it needs is kept in the vault until it can be moved too (up to four such keys).
 
 Tokens saved before encryption was added are encrypted when the vault is created (or on
 the next unlock if that was interrupted). The vault then records that this is done, as part
 of the authenticated data of each wrapped key, so the record can't be removed or changed
-without the PIN or password; from then on unencrypted token entries are rejected.
+without the PIN or password; from then on unencrypted token entries are rejected, except for
+the tokens that couldn't be read at the time, which are kept in an encrypted list.
 
 Wrong attempts are counted in the keyring, so the lockout survives restarts.
 """
@@ -96,16 +98,25 @@ def _load_lockout() -> tuple[int, float]:
         return 0, 0.0
     try:
         data = json.loads(stored)
-        return int(data["failures"]), float(data["locked_until"])
-    except (ValueError, TypeError, KeyError):
+        failures, locked_until = int(data["failures"]), float(data["locked_until"])
+        if math.isnan(locked_until):
+            raise ValueError("Not a time.")
+        return failures, locked_until
+    except (ValueError, TypeError, KeyError, OverflowError):
         # Unreadable, so start over. Anyone able to edit it could also just delete it.
         return 0, 0.0
 
+def _save_lockout(failures: int, locked_until: float):
+    keyring.set_password(SERVICE_NAME, LOCKOUT_KEY, json.dumps({"failures": failures, "locked_until": locked_until}))
+
 def seconds_locked_out() -> int:
     """Seconds until unlocking may be tried again, or 0 if it can be tried now."""
-    _, locked_until = _load_lockout()
-    # Capped so moving the clock back can't extend the wait
-    remaining = min(locked_until - time.time(), MAX_LOCKOUT_SECONDS)
+    failures, locked_until = _load_lockout()
+    remaining = locked_until - time.time()
+    if remaining > MAX_LOCKOUT_SECONDS:
+        # The clock was moved back. Restart the longest wait from now, so it still ends
+        remaining = MAX_LOCKOUT_SECONDS
+        _save_lockout(failures, time.time() + remaining)
     return max(0, math.ceil(remaining))
 
 def attempts_before_lockout() -> int:
@@ -126,7 +137,7 @@ def _record_failed_attempt():
         doublings = min(failures - FAILURES_BEFORE_LOCKOUT, 32) # Avoid huge numbers; the cap applies long before
         wait = min(LOCKOUT_BASE_SECONDS * 2 ** doublings, MAX_LOCKOUT_SECONDS)
         locked_until = time.time() + wait
-    keyring.set_password(SERVICE_NAME, LOCKOUT_KEY, json.dumps({"failures": failures, "locked_until": locked_until}))
+    _save_lockout(failures, locked_until)
 
 def _reset_failed_attempts():
     _delete_entry(LOCKOUT_KEY)
@@ -177,18 +188,24 @@ def _unwrap_keys(record: dict, wrapping_key: bytes) -> DataKeys:
         keys[key_id] = AESGCM(wrapping_key).decrypt(base64.b64decode(wrapped["nonce"]),
                                                     base64.b64decode(wrapped["wrapped"]),
                                                     _wrap_associated_data(key_id, migrated))
+    if not all(key_id.isalnum() for key_id in keys):
+        raise InvalidTag() # Renamed so that its authenticated data reads the same with a different migrated flag
+    if record["current"] not in keys:
+        raise InvalidTag() # Without a key to check, any PIN or password would be accepted
     return DataKeys(keys, record["current"], migrated)
 
 def _move_tokens_to_current_key(kind, wrapping_key, salt, params, data_keys: DataKeys) -> DataKeys:
     """Encrypts tokens saved before encryption was added and re-encrypts tokens still on older
-    keys, then removes those keys from the vault and records that every token is encrypted.
+    keys, then removes the keys no token needs from the vault and records that every token is encrypted.
     If this fails, the vault is left as it was and the next unlock tries again. Either way, the
     returned keys are made active in secure_storage."""
     secure_storage.set_data_keys(data_keys)
-    final_keys = DataKeys({data_keys.current_id: data_keys.current_key}, data_keys.current_id)
     try:
         secure_storage.reencrypt_outdated_tokens()
-        _write_vault(kind, wrapping_key, salt, params, final_keys)
+        kept = {data_keys.current_id, *secure_storage.old_keys_still_needed()}
+        final_keys = DataKeys({key_id: key for key_id, key in data_keys.keys.items() if key_id in kept}, data_keys.current_id)
+        if final_keys != data_keys:
+            _write_vault(kind, wrapping_key, salt, params, final_keys)
     except Exception as e:
         print(f"Could not finish encrypting tokens with the current key, will retry on next unlock: {e}")
         return data_keys
@@ -246,9 +263,10 @@ def unlock(passcode: str) -> DataKeys | None:
         return None
     _reset_failed_attempts()
 
-    if len(data_keys.keys) > 1 or not data_keys.migrated:
-        # A change of PIN or password, or encrypting tokens from before encryption was added,
-        # was interrupted, or the vault was made by a version that didn't record the latter
+    if len(data_keys.keys) > 1 or not data_keys.migrated or secure_storage.has_unfinished_entries():
+        # A change of PIN or password, deleting a token, or encrypting tokens from before encryption
+        # was added, was interrupted or couldn't read a token, or the vault was made by a version
+        # that didn't record that tokens were encrypted
         return _move_tokens_to_current_key(record["kind"], wrapping_key, salt, params, data_keys)
     return data_keys
 

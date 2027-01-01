@@ -65,3 +65,13 @@ def test_issuer_parameter_wins_over_label():
 def test_parse_rejects_unsupported(uri, message):
     with pytest.raises(ValueError, match=message):
         otp.parse_otpauth_uri(uri)
+
+@pytest.mark.parametrize("period", [otp.MIN_PERIOD, 120, 180, otp.MAX_PERIOD])
+def test_every_accepted_period_can_make_codes(period):
+    """pyotp refuses periods over 120 seconds, which some services use and the app has always accepted."""
+    token = otp.parse_otpauth_uri(f"otpauth://totp/a?secret={b32('12345678901234567890')}&period={period}&digits=8")
+    totp = otp.make_totp(token["secret_key"], token["digits"], token["period"], token["algorithm"])
+    # The RFC 6238 vector for counter 1 (time 59, period 30)
+    assert totp.at(period) == totp.at(2 * period - 1) == "94287082"
+    assert totp.at(2 * period) != "94287082"
+    assert totp.interval == period

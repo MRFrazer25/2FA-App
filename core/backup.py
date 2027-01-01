@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import tempfile
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -47,6 +48,20 @@ def encrypt_backup(tokens: list[dict], password: str) -> dict:
         "ciphertext": base64.b64encode(ciphertext).decode('utf-8')
     }
 
+def save_backup_file(path: str, backup_content: dict):
+    """Writes a backup file. It's written to a temporary file first, so if this fails a backup
+    already at that path is left as it was."""
+    descriptor, temp_path = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), suffix=".tmp")
+    try:
+        with open(descriptor, "w", encoding="utf-8") as f:
+            json.dump(backup_content, f, indent=4)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, path)
+    except BaseException:
+        os.unlink(temp_path)
+        raise
+
 def check_backup_format(backup_content) -> None:
     """Raises BackupFormatError if the file contents don't look like an encrypted backup."""
     if not isinstance(backup_content, dict) or \
@@ -86,13 +101,19 @@ def token_fingerprint(token: dict) -> tuple:
     """Identifies a token by issuer, account, and secret, ignoring secret formatting differences."""
     secret = token.get("secret_key") or ""
     try:
-        secret = secure_storage.normalize_secret_key(secret)
+        secret = secure_storage.normalize_secret_key(secret, allow_short=True)
     except ValueError:
         pass
     return (token.get("issuer_name"), token.get("account_name"), secret)
 
+def _all_fields(token: dict) -> tuple:
+    """Identifies a token by everything it contains. Fields missing from older backups have their defaults."""
+    return (*token_fingerprint(token), token.get("recovery_codes") or "", token.get("digits", otp.DEFAULT_DIGITS),
+            token.get("period", otp.DEFAULT_PERIOD), token.get("algorithm", otp.DEFAULT_ALGORITHM))
+
 def restore_tokens(tokens: list[dict]) -> tuple[int, int, int]:
-    """Saves tokens from a backup, skipping any already stored. Tokens with missing or
+    """Saves tokens from a backup, skipping any with the same issuer, account, and secret as one
+    that was already in the app, and exact copies within the backup. Tokens with missing or
     invalid fields count as failed.
     Returns (restored, skipped, failed) counts.
 
@@ -100,13 +121,13 @@ def restore_tokens(tokens: list[dict]) -> tuple[int, int, int]:
         LockedError: If the app is locked, or the PIN or password was changed since it was unlocked.
     """
     existing_tokens = {token_fingerprint(token) for token in secure_storage.get_all_token_data()}
+    restored_tokens = set()
     restored_count = skipped_count = failed_count = 0
     for token_data in tokens:
         try:
             secure_storage.check_token_fields(token_data.get("account_name"), token_data.get("issuer_name"),
                                               token_data.get("secret_key"), token_data.get("recovery_codes"))
-            fingerprint = token_fingerprint(token_data)
-            if fingerprint in existing_tokens:
+            if token_fingerprint(token_data) in existing_tokens or _all_fields(token_data) in restored_tokens:
                 skipped_count += 1
                 continue
 
@@ -118,8 +139,9 @@ def restore_tokens(tokens: list[dict]) -> tuple[int, int, int]:
                 digits=token_data.get("digits", otp.DEFAULT_DIGITS),
                 period=token_data.get("period", otp.DEFAULT_PERIOD),
                 algorithm=token_data.get("algorithm", otp.DEFAULT_ALGORITHM),
+                allow_short_secret=True,
             )
-            existing_tokens.add(fingerprint)
+            restored_tokens.add(_all_fields(token_data))
             restored_count += 1
         except secure_storage.LockedError:
             raise

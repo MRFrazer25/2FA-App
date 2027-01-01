@@ -43,4 +43,5 @@ jobs:
 
       # Audits the exact versions installed above, so nothing is downloaded twice
       - name: Known-vulnerable dependencies (pip-audit)
-        run: pip-audit
+        # Pillow's ImageMath flaw: this app doesn't use ImageMath, and there is no fixed release yet
+        run: pip-audit --ignore-vuln CVE-2026-137940

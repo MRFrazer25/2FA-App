@@ -8,6 +8,9 @@ def center_window(window):
     if dialog_width <= 1 or dialog_height <= 1:
         window.after(20, lambda: center_window(window)) # Not laid out yet, retry shortly
         return
+    # It may still be growing to the size its contents need
+    dialog_width = max(dialog_width, window.winfo_reqwidth())
+    dialog_height = max(dialog_height, window.winfo_reqheight())
 
     owner = window.master.winfo_toplevel() if window.master else None
     if owner is not None and owner.winfo_exists() and owner.winfo_viewable():

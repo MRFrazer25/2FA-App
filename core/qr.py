@@ -9,6 +9,10 @@ def decode_qr_codes(image: Image.Image) -> list[str]:
     import cv2 # Imported here so the rest of the app works without OpenCV
     import numpy as np
 
+    if image.has_transparency_data:
+        # Transparent areas are often stored as black, which would hide the black code
+        image = image.convert("RGBA")
+        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
     pixels = np.array(image.convert("L"))
     detector = cv2.QRCodeDetector()
     found, texts, _, _ = detector.detectAndDecodeMulti(pixels)

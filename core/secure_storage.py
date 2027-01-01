@@ -22,16 +22,31 @@ MAX_AUTO_LOCK_SECONDS = 24 * 60 * 60 # Longer than any option in Settings; guard
 # stored is a single UTF-16 code unit.
 MAX_ENTRY_CHARS = 1000
 CHUNKS_MARKER = "__chunks__"
+ALTERNATE_CHUNKS_MARKER = "alternate"
+
+# Entries to delete unless they're in the account list: both copies of tokens that are being moved
+# to a new data key, and tokens that are being deleted
+REPLACED_ENTRIES_KEY = "__replaced_entries__"
+
+# Tokens from before encryption was added that couldn't be read when the others were encrypted
+UNENCRYPTED_ENTRIES_KEY = "__unencrypted_entries__"
+
+# What reading a missing, damaged, or undecryptable token can raise. Keyring errors aren't
+# included, because the token may be fine then.
+UNREADABLE_ERRORS = (InvalidTag, ValueError, KeyError, TypeError, AttributeError)
 
 MIN_SECRET_LENGTH = 16 # 80 bits, the shortest secret commonly issued by services
 ENCRYPTED_TOKEN_VERSION = 2
 NONCE_SIZE_BYTES = 12
+MAX_OLD_KEYS = 4 # The keys are stored together, and more of them might not fit in one entry
 
 class DataKeys(NamedTuple):
-    """Keys that encrypt token data, by key ID. New tokens use current_id; older keys only
-    exist briefly while tokens are moved to a new key after a PIN or password change.
+    """Keys that encrypt token data, by key ID. New tokens use current_id; older keys only exist
+    briefly while tokens are moved to a new key after a PIN or password change, or for longer if
+    a token couldn't be read to move it.
     migrated is False only until tokens saved before encryption was added have been
-    encrypted; until then unencrypted token entries are accepted."""
+    encrypted; until then unencrypted token entries are accepted. After that they're only
+    accepted for the tokens that couldn't be read at the time."""
     keys: dict[str, bytes]
     current_id: str
     migrated: bool = True
@@ -81,14 +96,15 @@ def check_token_fields(account_name, issuer_name, secret_key, recovery_codes=Non
        not isinstance(recovery_codes, str | None):
         raise ValueError("Account name, issuer name, secret key, and recovery codes must be text.")
 
-def normalize_secret_key(secret_key: str) -> str:
-    """Returns the secret as unpadded uppercase Base32.
+def normalize_secret_key(secret_key: str, allow_short: bool = False) -> str:
+    """Returns the secret as unpadded uppercase Base32. allow_short is for secrets saved by the
+    first version, which had no minimum length.
 
     Raises:
         ValueError: If the secret is too short or is not valid Base32.
     """
     normalized = secret_key.replace(" ", "").upper().rstrip("=")
-    if len(normalized) < MIN_SECRET_LENGTH:
+    if not normalized or (len(normalized) < MIN_SECRET_LENGTH and not allow_short):
         raise ValueError(f"Secret key must be at least {MIN_SECRET_LENGTH} Base32 characters (e.g. JBSWY3DPEHPK3PXP).")
     try:
         base64.b32decode(normalized + "=" * (-len(normalized) % 8))
@@ -96,21 +112,33 @@ def normalize_secret_key(secret_key: str) -> str:
         raise ValueError("Secret key is not valid Base32 (letters A-Z and digits 2-7 only).")
     return normalized
 
-def _chunk_key(key: str, index: int) -> str:
-    return f"{key}#{index}"
+def is_same_secret(secret_key: str, other: str) -> bool:
+    """Compares two secrets, ignoring formatting."""
+    try:
+        return normalize_secret_key(secret_key, allow_short=True) == normalize_secret_key(other, allow_short=True)
+    except ValueError:
+        return False
 
-def _stored_chunk_count(key: str) -> int:
-    """Returns how many extra chunk entries the value stored under key uses."""
+def _chunk_key(key: str, index: int, alternate: bool = False) -> str:
+    """Chunks are stored under one of two sets of names, so a new value never overwrites the chunks in use."""
+    return f"{key}#b{index}" if alternate else f"{key}#{index}"
+
+def _stored_chunks(key: str) -> tuple[int, bool]:
+    """Returns how many extra chunk entries the value stored under key uses, and whether they
+    have the alternate names."""
     raw = keyring.get_password(SERVICE_NAME, key)
     if raw is None:
-        return 0
+        return 0, False
     try:
         value = json.loads(raw)
-    except ValueError:
-        return 0
-    if isinstance(value, dict) and CHUNKS_MARKER in value:
-        return int(value[CHUNKS_MARKER])
-    return 0
+        if isinstance(value, dict) and CHUNKS_MARKER in value:
+            return int(value[CHUNKS_MARKER]), value.get(ALTERNATE_CHUNKS_MARKER) is True
+    except (ValueError, TypeError):
+        pass # Damaged
+    return 0, False
+
+def _stored_chunk_count(key: str) -> int:
+    return _stored_chunks(key)[0]
 
 def _read_value(key: str):
     """Reads and decodes a JSON value, reassembling it if it was split into chunks.
@@ -121,8 +149,9 @@ def _read_value(key: str):
     value = json.loads(raw)
     if isinstance(value, dict) and CHUNKS_MARKER in value:
         parts = []
+        alternate = value.get(ALTERNATE_CHUNKS_MARKER) is True
         for index in range(1, int(value[CHUNKS_MARKER]) + 1):
-            part = keyring.get_password(SERVICE_NAME, _chunk_key(key, index))
+            part = keyring.get_password(SERVICE_NAME, _chunk_key(key, index, alternate))
             if part is None:
                 raise ValueError("A stored value is missing one of its parts.")
             parts.append(part)
@@ -130,36 +159,62 @@ def _read_value(key: str):
     return value
 
 def _write_value(key: str, value):
-    """Encodes and stores a JSON value, splitting it into chunks if it is too long for one entry."""
+    """Encodes and stores a JSON value, splitting it into chunks if it is too long for one entry.
+    The write to key itself switches from the old value to the new one, so if this is
+    interrupted the old value can still be read."""
     text = json.dumps(value)
-    old_chunk_count = _stored_chunk_count(key)
+    old_chunk_count, old_alternate = _stored_chunks(key)
 
     if len(text) <= MAX_ENTRY_CHARS:
         keyring.set_password(SERVICE_NAME, key, text)
-        new_chunk_count = 0
     else:
+        alternate = old_chunk_count > 0 and not old_alternate
         parts = [text[i:i + MAX_ENTRY_CHARS] for i in range(0, len(text), MAX_ENTRY_CHARS)]
-        for index, part in enumerate(parts, start=1):
-            keyring.set_password(SERVICE_NAME, _chunk_key(key, index), part)
-        keyring.set_password(SERVICE_NAME, key, json.dumps({CHUNKS_MARKER: len(parts)}))
-        new_chunk_count = len(parts)
+        marker = {CHUNKS_MARKER: len(parts)}
+        if alternate:
+            marker[ALTERNATE_CHUNKS_MARKER] = True
+        try:
+            for index, part in enumerate(parts, start=1):
+                keyring.set_password(SERVICE_NAME, _chunk_key(key, index, alternate), part)
+            keyring.set_password(SERVICE_NAME, key, json.dumps(marker))
+        except Exception:
+            try:
+                if _stored_chunks(key) != (len(parts), alternate): # Unless it was stored despite the error
+                    _delete_chunks(key, len(parts), alternate)
+            except Exception:
+                pass
+            raise
 
-    # Remove chunks left over from a previous, longer value
-    for index in range(new_chunk_count + 1, old_chunk_count + 1):
-        _delete_entry(_chunk_key(key, index))
+    try:
+        _delete_chunks(key, old_chunk_count, old_alternate)
+    except Exception as e:
+        # The new value is saved, so this must not be reported as a failed write
+        print(f"Could not delete parts of a replaced value: {e}")
+
+def _delete_chunks(key: str, count: int, alternate: bool):
+    for index in range(1, count + 1):
+        _delete_entry(_chunk_key(key, index, alternate))
 
 def _delete_entry(key: str):
     try:
         keyring.delete_password(SERVICE_NAME, key)
     except keyring.errors.PasswordDeleteError:
-        pass # Already gone
+        if keyring.get_password(SERVICE_NAME, key) is not None:
+            raise # Not just already gone; macOS raises this for any failure
 
-def _delete_value(key: str):
-    """Deletes a value and any chunks it was split into."""
-    chunk_count = _stored_chunk_count(key)
+def _delete_value(key: str, keep=()):
+    """Deletes a value and any chunks it was split into. keep lists entries that are values of their own:
+    a token from the first version can be named like a chunk of another (issuer_alice and issuer_alice#1)."""
+    stored_count, stored_alternate = _stored_chunks(key)
+    for alternate in (False, True):
+        count = stored_count if alternate == stored_alternate else 0
+        while _chunk_key(key, count + 1, alternate) not in keep and \
+              keyring.get_password(SERVICE_NAME, _chunk_key(key, count + 1, alternate)) is not None:
+            count += 1 # Left by an interrupted write
+        # From last to first, so if this is interrupted the next try still finds the rest
+        for index in range(count, 0, -1):
+            _delete_entry(_chunk_key(key, index, alternate))
     _delete_entry(key)
-    for index in range(1, chunk_count + 1):
-        _delete_entry(_chunk_key(key, index))
 
 def _encrypt_token(identifier: str, data: dict) -> dict:
     """Encrypts token data. The identifier is authenticated too, so an encrypted
@@ -180,11 +235,14 @@ def _is_encrypted(stored: dict) -> bool:
 def _decrypt_token(identifier: str, stored: dict) -> dict:
     """Returns the token data from a stored entry, decrypting it if needed. Entries saved before
     encryption was added are returned as-is until they've been encrypted, and rejected after that."""
-    data_keys = _require_data_keys()
     if not _is_encrypted(stored):
-        if data_keys.migrated:
+        if _require_data_keys().migrated and identifier not in _load_unencrypted_identifiers():
             raise InvalidTag() # Unauthenticated, so it could have been planted by anything able to write to the keyring
         return stored
+    return _decrypt(identifier, stored)
+
+def _decrypt(identifier: str, stored: dict):
+    data_keys = _require_data_keys()
     key = data_keys.keys.get(stored.get("kid"))
     if key is None:
         raise InvalidTag() # Encrypted with a key that isn't unlocked, so it can't be read
@@ -194,7 +252,8 @@ def _decrypt_token(identifier: str, stored: dict) -> dict:
     return json.loads(plaintext)
 
 def save_token_secret(account_name: str, issuer_name: str, secret_key: str, identifier: str = None, recovery_codes: str = None,
-                      digits: int = otp.DEFAULT_DIGITS, period: int = otp.DEFAULT_PERIOD, algorithm: str = otp.DEFAULT_ALGORITHM) -> str:
+                      digits: int = otp.DEFAULT_DIGITS, period: int = otp.DEFAULT_PERIOD, algorithm: str = otp.DEFAULT_ALGORITHM,
+                      allow_short_secret: bool = False) -> str:
     """Encrypts and saves a token. If an identifier is provided, it updates that existing token.
     Otherwise, a new token is created.
 
@@ -208,6 +267,8 @@ def save_token_secret(account_name: str, issuer_name: str, secret_key: str, iden
         digits: Code length (6, 7, or 8).
         period: Seconds each code is valid for.
         algorithm: Hash algorithm ("SHA1", "SHA256", or "SHA512").
+        allow_short_secret: Accepts a secret below the minimum length, for restoring backups. An
+                            existing token can always keep the secret it has.
 
     Returns:
         The identifier (new or existing) of the saved token.
@@ -217,7 +278,10 @@ def save_token_secret(account_name: str, issuer_name: str, secret_key: str, iden
         LockedError: If the app is locked, or the PIN or password was changed since it was unlocked.
     """
     check_token_fields(account_name, issuer_name, secret_key, recovery_codes)
-    secret_key = normalize_secret_key(secret_key)
+    if identifier and not allow_short_secret:
+        existing = get_token_secret(identifier)
+        allow_short_secret = existing is not None and is_same_secret(secret_key, existing["secret_key"])
+    secret_key = normalize_secret_key(secret_key, allow_short_secret)
     otp.validate_settings(digits, period, algorithm)
     _require_current_data_keys()
 
@@ -246,7 +310,8 @@ def save_token_secret(account_name: str, issuer_name: str, secret_key: str, iden
             # Don't leave a secret behind that the app can't list or delete
             if is_new_token:
                 try:
-                    _delete_value(identifier)
+                    if identifier not in get_all_token_identifiers(): # Unless the list was stored despite the error
+                        _delete_value(identifier)
                 except Exception:
                     pass
             raise
@@ -267,21 +332,7 @@ def get_token_secret(identifier: str) -> dict | None:
     """
     _require_data_keys()
     try:
-        stored = _read_value(identifier)
-        if not stored:
-            return None
-        data = _decrypt_token(identifier, stored)
-        check_token_fields(data.get("account_name"), data.get("issuer_name"), data.get("secret_key"), data.get("recovery_codes"))
-        return {
-            "identifier": identifier,
-            "account_name": data.get("account_name"),
-            "issuer_name": data.get("issuer_name"),
-            "secret_key": data.get("secret_key"),
-            "recovery_codes": data.get("recovery_codes") or "",
-            "digits": data.get("digits", otp.DEFAULT_DIGITS),
-            "period": data.get("period", otp.DEFAULT_PERIOD),
-            "algorithm": data.get("algorithm", otp.DEFAULT_ALGORITHM),
-        }
+        return _load_token(identifier)
     except keyring.errors.NoKeyringError:
         print("Keyring backend not found. Secure storage is unavailable.")
         return None
@@ -292,49 +343,181 @@ def get_token_secret(identifier: str) -> dict | None:
         print(f"Error retrieving secret: {e}")
         return None
 
+def _load_token(identifier: str) -> dict:
+    """Like get_token_secret, but raises one of UNREADABLE_ERRORS if the token can't be read, or keyring errors."""
+    stored = _read_value(identifier)
+    if not stored:
+        raise ValueError("The token's keyring entry is missing.")
+    data = _decrypt_token(identifier, stored)
+    check_token_fields(data.get("account_name"), data.get("issuer_name"), data.get("secret_key"), data.get("recovery_codes"))
+    settings = {
+        "digits": data.get("digits", otp.DEFAULT_DIGITS),
+        "period": data.get("period", otp.DEFAULT_PERIOD),
+        "algorithm": data.get("algorithm", otp.DEFAULT_ALGORITHM),
+    }
+    otp.validate_settings(**settings)
+    return {
+        "identifier": identifier,
+        "account_name": data.get("account_name"),
+        "issuer_name": data.get("issuer_name"),
+        "secret_key": normalize_secret_key(data.get("secret_key"), allow_short=True), # The first version didn't check it
+        "recovery_codes": data.get("recovery_codes") or "",
+        **settings,
+    }
+
 def reencrypt_outdated_tokens() -> int:
     """Encrypts tokens saved before encryption was added, and re-encrypts tokens on an older
     data key with the current one, moving each to a new random identifier. Returns how many
     tokens were rewritten.
 
     The new copies are written before the account list is switched over, and the old entries
-    are only deleted after that, so an interruption never loses a token.
+    are only deleted after that, so an interruption never loses a token. Both are recorded
+    first, so the next call deletes whichever copies aren't in the list.
+
+    Tokens that can't be read are left as they are. If they're from before encryption was
+    added, they're recorded so they can still be encrypted if they become readable.
     """
     data_keys = _require_data_keys()
     accounts = get_all_token_identifiers()
-    new_accounts = []
-    replaced = []
-    for identifier in accounts:
-        stored = _read_value(identifier)
-        if stored is None or (_is_encrypted(stored) and stored.get("kid") == data_keys.current_id):
-            new_accounts.append(identifier)
-            continue
-        try:
-            data = _decrypt_token(identifier, stored)
-        except InvalidTag:
-            # Can't be read with the unlocked keys; leave it rather than stop the others moving
-            print("[secure_storage] Warning: Skipping a token that could not be decrypted.")
-            new_accounts.append(identifier)
-            continue
-        new_identifier = uuid.uuid4().hex
-        _write_value(new_identifier, _encrypt_token(new_identifier, data))
-        new_accounts.append(new_identifier)
-        replaced.append(identifier)
+    try:
+        _delete_replaced_entries(accounts)
+    except Exception as e:
+        print(f"Could not delete replaced entries, will try again after moving tokens: {e}")
 
-    if replaced:
-        _write_value(ACCOUNTS_LIST_KEY, new_accounts)
-        for identifier in replaced:
-            _delete_value(identifier)
-    return len(replaced)
+    if data_keys.migrated:
+        unencrypted = _load_unencrypted_identifiers()
+    else:
+        # The first version named entries issuer_account; the random identifiers used since have no underscore
+        unencrypted = [identifier for identifier in accounts if "_" in identifier]
+    unreadable = set()
+    moved = {} # Old identifier to (new identifier, token data)
+    for identifier in accounts:
+        try:
+            stored = _read_value(identifier)
+            if stored is None:
+                raise ValueError("The token's keyring entry is missing.")
+            if _is_encrypted(stored) and stored.get("kid") == data_keys.current_id:
+                continue
+            moved[identifier] = (uuid.uuid4().hex, _decrypt_token(identifier, stored))
+        except UNREADABLE_ERRORS:
+            print("[secure_storage] Warning: Skipping a token that could not be read.")
+            unreadable.add(identifier)
+
+    if moved:
+        _record_replaced_entries([*moved, *(new_identifier for new_identifier, _ in moved.values())])
+        for new_identifier, data in moved.values():
+            _write_value(new_identifier, _encrypt_token(new_identifier, data))
+        accounts = [moved[identifier][0] if identifier in moved else identifier for identifier in accounts]
+        _write_value(ACCOUNTS_LIST_KEY, accounts)
+    _save_unencrypted_identifiers([identifier for identifier in unencrypted if identifier in unreadable])
+    _delete_replaced_entries(accounts)
+    return len(moved)
+
+def _load_unencrypted_identifiers() -> list[str]:
+    """Returns the tokens whose entries may still be unencrypted. The list itself is encrypted, so
+    it can't be changed to make the app accept other unencrypted entries."""
+    try:
+        stored = _read_value(UNENCRYPTED_ENTRIES_KEY)
+        return _decrypt(UNENCRYPTED_ENTRIES_KEY, stored) if _is_encrypted(stored) else []
+    except UNREADABLE_ERRORS:
+        return []
+
+def _save_unencrypted_identifiers(identifiers: list[str]):
+    if not identifiers:
+        _delete_value(UNENCRYPTED_ENTRIES_KEY)
+        return
+    try:
+        stored = _read_value(UNENCRYPTED_ENTRIES_KEY)
+    except UNREADABLE_ERRORS:
+        stored = None
+    if _load_unencrypted_identifiers() != identifiers or stored.get("kid") != _require_data_keys().current_id:
+        _write_value(UNENCRYPTED_ENTRIES_KEY, _encrypt_token(UNENCRYPTED_ENTRIES_KEY, identifiers))
+
+def has_unfinished_entries() -> bool:
+    """Checks for work reencrypt_outdated_tokens() should try again: entries to delete, or tokens
+    that couldn't be read to encrypt them. Keyring errors are raised."""
+    return any(keyring.get_password(SERVICE_NAME, key) is not None for key in (REPLACED_ENTRIES_KEY, UNENCRYPTED_ENTRIES_KEY))
+
+def count_unencrypted_tokens() -> int:
+    """Returns how many listed tokens couldn't be encrypted because they couldn't be read."""
+    return len(set(_load_unencrypted_identifiers()) & set(get_all_token_identifiers()))
+
+def old_keys_still_needed() -> list[str]:
+    """Returns the IDs of the older keys that listed tokens may still need: those of tokens that
+    couldn't be decrypted, or every older key if a token's entry or the list itself is missing or damaged. Without
+    its key, a token could never be read again even if its entry was put back."""
+    data_keys = _require_data_keys()
+    named = set()
+    any_unknown = keyring.get_password(SERVICE_NAME, ACCOUNTS_LIST_KEY) is None
+    unencrypted = _load_unencrypted_identifiers()
+    for identifier in get_all_token_identifiers():
+        try:
+            stored = _read_value(identifier)
+        except UNREADABLE_ERRORS:
+            stored = None
+        key_id = str(stored.get("kid")) if _is_encrypted(stored) else None
+        if key_id in data_keys.keys:
+            named.add(key_id)
+        elif identifier not in unencrypted: # Those don't need a key
+            any_unknown = True
+    old_keys = [key_id for key_id in data_keys.keys if key_id != data_keys.current_id and (any_unknown or key_id in named)]
+    # If there are too many, keep those a token names, then the newest
+    return sorted(old_keys, key=lambda key_id: key_id in named)[-MAX_OLD_KEYS:]
+
+def _read_replaced_entries() -> list[str]:
+    try:
+        return _read_value(REPLACED_ENTRIES_KEY) or []
+    except UNREADABLE_ERRORS:
+        # Deleting the record itself was interrupted, which only starts once its entries are gone
+        return []
+
+def _record_replaced_entries(identifiers: list[str]):
+    _write_value(REPLACED_ENTRIES_KEY, [*_read_replaced_entries(), *identifiers])
+
+def _delete_replaced_entries(accounts: list[str]):
+    """Deletes the recorded entries, except any that are still in the account list."""
+    if keyring.get_password(SERVICE_NAME, REPLACED_ENTRIES_KEY) is None:
+        return
+    if keyring.get_password(SERVICE_NAME, ACCOUNTS_LIST_KEY) is None:
+        return # Without the list there's no telling which entries are in use
+    for identifier in _read_replaced_entries():
+        if identifier not in accounts:
+            _delete_value(identifier, keep=accounts)
+    _delete_value(REPLACED_ENTRIES_KEY)
 
 def delete_token_secret(identifier: str):
     """Deletes the token secret for a given identifier and removes it from the account list.
     Keyring errors are raised."""
-    _delete_value(identifier)
-    accounts = get_all_token_identifiers()
-    if identifier in accounts:
-        accounts.remove(identifier)
-        _write_value(ACCOUNTS_LIST_KEY, accounts)
+    _delete_tokens([identifier])
+
+def _delete_tokens(identifiers: list[str]):
+    """The tokens are recorded, then removed from the list, then deleted. If this is interrupted, a
+    token is either still listed and intact, or deleted on the next unlock."""
+    _record_replaced_entries(identifiers)
+    accounts = [identifier for identifier in get_all_token_identifiers() if identifier not in identifiers]
+    _write_value(ACCOUNTS_LIST_KEY, accounts)
+    try:
+        _delete_replaced_entries(accounts)
+    except Exception as e:
+        raise RuntimeError("It was removed from the list, but its keyring entry could not be deleted. "
+                           f"The app will try again the next time you unlock it. ({e})") from e
+
+def unreadable_identifiers() -> list[str]:
+    """Returns the listed tokens whose entries are missing, damaged, or can't be decrypted. Keyring
+    errors are raised, so tokens that only can't be read right now aren't mistaken for these."""
+    unreadable = []
+    for identifier in get_all_token_identifiers():
+        try:
+            _load_token(identifier)
+        except UNREADABLE_ERRORS:
+            unreadable.append(identifier)
+    return unreadable
+
+def delete_unreadable_tokens(identifiers: list[str]):
+    """Deletes the given tokens, except any that can be read. Raises the same errors as delete_token_secret."""
+    _require_current_data_keys()
+    unreadable = unreadable_identifiers()
+    _delete_tokens([identifier for identifier in identifiers if identifier in unreadable])
 
 def get_all_token_identifiers() -> list[str]:
     """Retrieves the list of all account identifiers stored.
@@ -376,3 +559,7 @@ def get_all_token_data() -> list[dict]:
         else:
             print("[secure_storage] Warning: Skipping a token that could not be read during list retrieval.")
     return all_data
+
+def count_unreadable_tokens(tokens: list[dict]) -> int:
+    """Returns how many stored tokens are missing from the result of get_all_token_data()."""
+    return len(get_all_token_identifiers()) - len(tokens)

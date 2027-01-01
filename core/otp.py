@@ -26,12 +26,19 @@ def validate_settings(digits: int, period: int, algorithm: str):
 
 def make_totp(secret_key: str, digits: int = DEFAULT_DIGITS, period: int = DEFAULT_PERIOD,
               algorithm: str = DEFAULT_ALGORITHM) -> pyotp.TOTP:
-    return pyotp.TOTP(secret_key, digits=digits, interval=period, digest=ALGORITHMS[algorithm])
+    totp = pyotp.TOTP(secret_key, digits=digits, digest=ALGORITHMS[algorithm])
+    totp.interval = period # Set afterwards because pyotp refuses periods over 120 seconds
+    return totp
 
 def format_code(code: str) -> str:
     """Splits a code in two for readability, e.g. '123 456' or '1234 5678'."""
     middle = len(code) // 2
     return f"{code[:middle]} {code[middle:]}"
+
+def is_otpauth_link(text: str) -> bool:
+    """Checks for the start of a 2FA link, including unsupported kinds. The punctuation matters,
+    because OTPAUTH... is also valid Base32 and so can be the start of a secret key."""
+    return text.strip().lower().startswith(("otpauth:", "otpauth-"))
 
 def parse_otpauth_uri(uri: str) -> dict:
     """Parses an otpauth://totp/ URI (the contents of a 2FA QR code).
