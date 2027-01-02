@@ -37,6 +37,14 @@ jobs:
       - name: Build exe
         run: pyinstaller --noconfirm --clean --windowed --name "2FA App" --collect-data customtkinter --add-data "assets:assets" main.py
 
+      # The app only reads QR codes from images, so OpenCV's video library isn't needed.
+      - name: Add license texts and remove the unused video library
+        shell: pwsh
+        run: |
+          python scripts/collect_licenses.py "dist\2FA App\licenses"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item "dist\2FA App\_internal\cv2\opencv_videoio_ffmpeg*.dll" -ErrorAction Stop
+
       - name: Zip and hash
         shell: pwsh
         run: |

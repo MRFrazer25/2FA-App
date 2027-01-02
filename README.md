@@ -124,7 +124,7 @@ The app is created in `dist/2FA App/`.
 
 ## License
 
-MIT License - see the [LICENSE](LICENSE) file.
+MIT License - see the [LICENSE](LICENSE) file. The Windows download includes the licenses of the libraries it uses in its `licenses` folder.
 
 ## Disclaimer
 This application is provided as-is. While efforts have been made to make it secure, you are responsible for maintaining the security of your system, your PIN or password, and your backup passwords.
